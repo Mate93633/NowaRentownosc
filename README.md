@@ -6,13 +6,17 @@ Aplikacja do generowania raportów transportowych oraz harmonogramu z bazy danyc
 
 ```
 Nowa rentowność/
-├── rentownosc.py      # Główny plik aplikacji
-├── config.py          # Konfiguracja połączenia z bazą danych
-├── zlecenia.sql       # Zapytanie SQL zleceń transportowych
-├── harmonogram_N.sql  # Zapytanie SQL harmonogramu nieobecności
-├── harmonogram_pracy.sql  # Zapytanie SQL harmonogramu pracy
-├── .gitignore         # Pliki do ignorowania przez Git
-└── README.md          # Ten plik
+├── excel/                         # Pliki wejściowe/wyjściowe Excel (ignorowane przez Git)
+├── python/
+│   ├── rentownosc.py              # Główny plik aplikacji
+│   ├── calculations.py            # Obliczenia i transformacje danych
+│   └── config.py                  # Konfiguracja połączenia z bazą danych (ignorowany przez Git)
+├── sql/
+│   ├── zlecenia.sql               # Zapytanie SQL zleceń transportowych
+│   ├── harmonogram_N.sql          # Zapytanie SQL harmonogramu nieobecności
+│   └── harmonogram_pracy.sql      # Zapytanie SQL harmonogramu pracy
+├── .gitignore                     # Pliki do ignorowania przez Git
+└── README.md                      # Ten plik
 ```
 
 ## Instalacja
@@ -22,7 +26,7 @@ Nowa rentowność/
 pip install pandas pyodbc openpyxl
 ```
 
-2. Skonfiguruj połączenie z bazą danych w pliku `config.py`:
+2. Skonfiguruj połączenie z bazą danych w pliku `python/config.py`:
 ```python
 DB_CONFIG = {
     'driver': 'SQL Server',
@@ -35,8 +39,14 @@ DB_CONFIG = {
 
 ## Uruchomienie
 
+W katalogu głównym repozytorium:
+
 ```bash
-python rentownosc.py
+# Windows / macOS / Linux
+python python/rentownosc.py
+
+# Alternatywnie:
+# python -m python.rentownosc
 ```
 
 ## Funkcjonalności
@@ -55,6 +65,8 @@ python rentownosc.py
 
 ## Pliki wyjściowe
 
-- `zlecenia.xlsx` - wygenerowany raport zleceń transportowych
-- `harmonogram_nieobecnosci.xlsx` - harmonogram nieobecności pojazdów (N)
-- `harmonogram_pracy.xlsx` - harmonogram pracy pojazdów (PRACA) 
+- `excel/zlecenia.xlsx` - wygenerowany raport zleceń transportowych
+- `excel/harmonogram_nieobecnosci.xlsx` - harmonogram nieobecności pojazdów (N)
+- `excel/harmonogram_pracy.xlsx` - harmonogram pracy pojazdów (PRACA)
+
+Uwaga: pliki Excela oraz `python/config.py` są ignorowane przez Git zgodnie z `.gitignore`. `zlecenia.xlsx` jest nadpisywane przy kolejnych uruchomieniach.
