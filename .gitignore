@@ -1,0 +1,27 @@
+# Pliki konfiguracyjne z danymi logowania
+config.py
+.env
+.env.local
+.env.*
+
+# Pliki wyjściowe
+*.xlsx
+*.xls
+
+# Pliki środowiska wirtualnego
+.venv/
+venv/
+env/
+
+# Pliki cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pliki IDE
+.vscode/
+.idea/
+
+# Pliki systemowe
+.DS_Store
+Thumbs.db 

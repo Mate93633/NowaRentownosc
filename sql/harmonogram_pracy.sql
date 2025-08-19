@@ -1,0 +1,26 @@
+SELECT DISTINCT
+OA.POJAZD AS 'Pojazd'
+,DT AS 'Data'
+--,OA.KIEROWCA
+,CASE WHEN H.symbol LIKE 'PRACAX2' THEN 'PRACA' ELSE H.SYMBOL END AS 'Status'
+,CONCAT(year(DT),CASE WHEN month(DT)<10 THEN '-0' ELSE '-' END,month(DT)) as 'ROK-MIESIAC'
+from [Nawigator].[rokos].[rok_v_harmonogram] H
+LEFT JOIN master..spt_values v on v.type='P' AND v.number BETWEEN 0 AND DATEDIFF(d,DT_OD,DT_DO)
+LEFT JOIN [Nawigator].[rokos].[rok_pojazd] P ON H.ID_POJAZDU = P.ID_POJAZDU
+LEFT JOIN rokos.rok_osoba O ON (
+        CASE
+            WHEN H.ID_OSOBY IS NULL THEN H.ID_OSOBY_2
+            ELSE H.ID_OSOBY
+        END
+    ) = O.NR_ID
+OUTER APPLY (SELECT
+CONVERT(VARCHAR,DATEADD(d,v.number,DT_OD),23) AS 'DT'
+,LEFT(P.AKTUALNY_NR_POMOCNICZY,4) AS 'POJAZD'
+,CONCAT(O.NAZWISKO, ' ', O.IMIE) AS 'KIEROWCA'
+) OA
+WHERE (symbol LIKE 'PRACA' OR SYMBOL LIKE 'PRACAX2')
+AND CONVERT(VARCHAR,DATEADD(d,v.number,DT_OD),23) >= '20231201'
+AND OA.POJAZD like 'C%'
+ORDER BY POJAZD ASC, DT DESC 
+
+
