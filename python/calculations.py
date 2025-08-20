@@ -1250,7 +1250,10 @@ def calculate_zleceniodawca_przypisanie(df):
     val_kl = nip.str.strip().map(kl_map)
 
     # Priorytet: słownik → klienci → Giełda
-    base = np.where(val_sl.notna() & (val_sl.astype(str) != ''), val_sl.astype(str),
+    # Jeżeli w SŁOWNIK_ZLECEN wartość jest pusta/"blank" (''/None/nan/null), przechodzimy do kl_map
+    val_sl_stripped = val_sl.astype(str).str.strip()
+    mask_sl_valid = val_sl.notna() & (val_sl_stripped != '') & (val_sl_stripped.str.lower() != 'nan')
+    base = np.where(mask_sl_valid, val_sl_stripped,
                     np.where(val_kl.notna(), val_kl.astype(str), 'Giełda'))
     out = np.where(sp_przyp.eq('OSKAR'), 'OSKAR', base)
     df['Zleceniodawca przypisanie'] = out

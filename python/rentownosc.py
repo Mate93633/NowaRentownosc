@@ -3,6 +3,8 @@ import pandas as pd
 import os
 from pathlib import Path
 from calculations import calculate_all_formulas, set_correct_column_order
+from powerbi_desktop import open_pbix_and_wait
+from excel_refresh import refresh_excel_power_query
 from config import DB_CONFIG, ZLECENIA_SQL_FILE, SQL_FILE, HARMONOGRAM_SQL_FILE, HARMONOGRAM_PRACY_SQL_FILE, KLIENCI_SQL_FILE
 
 def detect_sql_odbc_driver():
@@ -237,6 +239,13 @@ def safe_save_excel(df, file_path, description):
 def main():
     """Główna funkcja aplikacji - ZOPTYMALIZOWANA z connection pooling"""
     print("Rozpoczynam pobieranie danych...")
+    # 1) Na starcie: odśwież Power Query w Excelu (dane_wsadowe.xlsx)
+    try:
+        print("\n[Excel] Odświeżam Power Query w 'excel/dane_wsadowe.xlsx' (start aplikacji)...")
+        ok = refresh_excel_power_query()
+        print(f"[Excel] Odświeżanie (start) zakończone: {'OK' if ok else 'NIEPOWODZENIE'}")
+    except Exception as e:
+        print(f"[Excel] Błąd odświeżania Power Query na starcie: {e}")
     
     # Połącz z bazą danych - JEDNA SESJA dla wszystkich operacji
     conn_str = build_connection_string()
@@ -376,6 +385,13 @@ def main():
         print("\nPrzykładowe dane zlecenia:")
         print(df_zlecenia.head(5))
         
+        # Otwórz PBIX lokalnie i odczekaj (opcjonalnie)
+        try:
+            print("\n[PowerBI Desktop] Próba otwarcia PBIX (opcjonalnie)...")
+            open_pbix_and_wait()
+        except Exception as e:
+            print(f"[PowerBI Desktop] Błąd przy otwieraniu PBIX: {e}")
+
     except pyodbc.Error as e:
         print(f"BLAD połączenia z bazą danych: {e}")
     except Exception as e:
