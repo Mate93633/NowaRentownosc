@@ -348,7 +348,7 @@ def calculate_spalanie_auto(df):
     fw_val = pd.Series(map_fw.get, name=None)
     fw_mapped = list(map(lambda a,b: map_fw.get((a,b), np.nan), rok_tydz, poj))
     fw_mapped = pd.to_numeric(pd.Series(fw_mapped), errors='coerce')
-    fw_result = fw_mapped.fillna(0)
+    fw_result = fw_mapped.fillna(26.0)
 
     # Nie flota własna: średnia tygodniowa (litry/km*100), jeśli km>0, inaczej 0; brak tygodnia → średnia globalna
     week_sum = spalanie_df.groupby('ROK-TYDZIEN', as_index=False)[['LITRY','KM']].sum()
@@ -408,7 +408,7 @@ def calculate_cena_paliwa_auto(df):
     global_avg = (g_tot_val / g_tot_lit) if g_tot_lit > 0 else 0.0
 
     # Flota własna: exact -> week avg (jeśli tydzień istnieje) -> 0
-    res_fw = np.where(exact.notna(), pd.to_numeric(exact, errors='coerce'), np.where(week_exists, week_avg, 0.0))
+    res_fw = np.where(exact.notna(), pd.to_numeric(exact, errors='coerce'), np.where(week_exists, week_avg, 1.47))
     # Nie flota własna: week avg (jeśli tydzień istnieje) -> global avg
     res_nfw = np.where(week_exists, week_avg, global_avg)
     df['CENA PALIWA AUTO'] = np.where(rodzaj.eq('Flota własna'), res_fw, res_nfw)
@@ -501,7 +501,7 @@ def calculate_cena_paliwa_zlecenie(df):
         ly_avg = 0.0
     g_avg = (cz['Wartość'].sum() / cz['Litry'].sum()) if cz['Litry'].sum() > 0 else 0.0
     fallback = ly_avg if ly_avg != 0 else g_avg
-    out = np.where(rodzaj.eq('Flota własna'), np.where(week_exists, week_avg, fallback), 0.0)
+    out = np.where(rodzaj.eq('Flota własna'), np.where(week_exists, week_avg, fallback), 1.47)
     df['CENA PALIWA ZLECENIE'] = out
     print(f"Dodano kolumnę CENA PALIWA ZLECENIE z {len(df)} rekordami")
     return df
@@ -1196,6 +1196,8 @@ def calculate_spedycja_przypisanie(df):
     przew = pd.to_numeric(df.get('PRZEWOŹNE', 0), errors='coerce').fillna(0)
     rok = df.get('ROK-TYDZIEN', '').astype(str)
     auto = df.get('POJAZD', '').astype(str)
+    
+    # Lookup w tabeli SPEDYCJA
     if SPEDYCJA is not None and len(SPEDYCJA) > 0:
         sp = SPEDYCJA[['TYDZIEN','AUTO','SPEDYCJA']].dropna(subset=['TYDZIEN','AUTO']).copy()
         sp_key = sp['TYDZIEN'].astype(str).str.strip() + '||' + sp['AUTO'].astype(str).str.strip()
@@ -1205,8 +1207,27 @@ def calculate_spedycja_przypisanie(df):
         merged = df_key.map(map_ser)
     else:
         merged = pd.Series([np.nan]*len(df), index=df.index)
-    mask = (oskar != 'OSKAR') & (przew == 0)
-    df['Spedycja przypisanie'] = np.where(mask, merged.fillna('wolne planowanie'), 'OSKAR')
+    
+    # Logika zgodna z formułą Excel:
+    # IF(AND([@OSKAR]<>"OSKAR";[@PRZEWOŹNE]=0);IFERROR(XLOOKUP(...);"wolne planowanie");IF([@PRZEWOŹNE]>0;"Flota obca";"OSKAR"))
+    
+    # Warunek 1: OSKAR != "OSKAR" AND PRZEWOŹNE = 0
+    mask_lookup = (oskar != 'OSKAR') & (przew == 0)
+    
+    # Warunek 2: PRZEWOŹNE > 0
+    mask_flota_obca = (przew > 0)
+    
+    # Zastosowanie logiki z nested IF
+    df['Spedycja przypisanie'] = np.where(
+        mask_lookup, 
+        merged.fillna('wolne planowanie'),  # Lookup lub "wolne planowanie"
+        np.where(
+            mask_flota_obca,
+            'Flota obca',  # PRZEWOŹNE > 0
+            'OSKAR'        # Pozostałe przypadki
+        )
+    )
+    
     print(f"Dodano kolumnę Spedycja przypisanie z {len(df)} rekordami")
     return df
 
@@ -2970,6 +2991,7 @@ def set_correct_column_order(df):
         'FRACHT',
         'POJAZD',
         'KM LICZNIK',
+        'DYSPOZYTOR',
         'FRACHT KONCOWY',
         'SPALANIE AUTO',
         'CENA PALIWA AUTO',

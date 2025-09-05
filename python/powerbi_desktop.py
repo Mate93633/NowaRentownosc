@@ -24,21 +24,59 @@ from config import (
     PBI_DESKTOP_AUTO_REFRESH,
     PBI_DESKTOP_PRE_REFRESH_SEC,
     PBI_DESKTOP_SAVE_AND_CLOSE,
-    PBI_DESKTOP_SAVE_DELAY_SEC,
-    PBI_DESKTOP_POST_SAVE_DELAY_SEC,
+    PBI_DESKTOP_MINIMIZE_INTERRUPTION,
 )
 
 
-def _focus_window(win) -> None:
-    """Próbuje ustawić fokus na okno PBIDesktop (z krótką pauzą)."""
+def _focus_window(win, force_focus: bool = False) -> bool:
+    """Próbuje ustawić fokus na okno PBIDesktop (opcjonalnie).
+    
+    Args:
+        win: Okno do ustawienia fokusu
+        force_focus: Czy wymuszać focus (domyślnie False - nie przeszkadza użytkownikowi)
+    
+    Zwraca True jeśli okno istnieje i można z nim pracować, False w przeciwnym razie.
+    """
     try:
+        # Sprawdź czy okno nadal istnieje
+        if not win.exists(timeout=1):
+            return False
+        
+        # Jeśli włączona jest opcja minimalizacji przeszkadzania i nie wymuszamy fokusu
+        if PBI_DESKTOP_MINIMIZE_INTERRUPTION and not force_focus:
+            return True
+            
+        # Jeśli nie wymuszamy fokusu, tylko sprawdzamy istnienie okna
+        if not force_focus:
+            return True
+            
+        # Jeśli force_focus=True, ZAWSZE ustawiamy fokus (skróty tego wymagają)
         win.set_focus()
+        time.sleep(0.1)
+        return True
     except Exception:
         try:
-            win.wrapper_object().set_focus()
+            if not win.exists(timeout=1):
+                return False
+            if force_focus:
+                # Jeśli force_focus=True, ZAWSZE próbujemy ustawić fokus
+                win.wrapper_object().set_focus()
+                time.sleep(0.1)
+            return True
         except Exception:
-            pass
-    time.sleep(0.1)
+            return False
+
+
+def _send_keys_to_window(win, keys: str) -> bool:
+    """Wysyła skróty klawiszowe do okna (zawsze przez standardową metodę)."""
+    try:
+        # Skróty klawiszowe wymagają fokusu, więc używamy standardowej metody pywinauto
+        from pywinauto.keyboard import send_keys
+        send_keys(keys, pause=0.05)
+        return True
+        
+    except Exception:
+        return False
 
 
 def _find_pbi_desktop_exe() -> Optional[str]:
@@ -73,8 +111,8 @@ def _connect_to_pbi_window(max_wait_seconds: int = 90):
             app = Application(backend="uia").connect(title_re=".*Power BI Desktop.*", timeout=5)
             win = app.top_window()
             if win and win.exists():
-                _focus_window(win)
-                return app, win
+                if _focus_window(win):
+                    return app, win
         except Exception as e:
             last_error = e
             time.sleep(2)
@@ -144,7 +182,9 @@ def _wait_for_refresh_completion(app, win, timeout_seconds: int, stable_seconds:
     stable_until = None
     saw_dialog_once = False
     while time.time() < deadline:
-        _focus_window(win)
+        if not _focus_window(win, force_focus=False):  # Nie przeszkadzamy użytkownikowi podczas oczekiwania
+            print("[PowerBI Desktop] Okno PowerBI zostało zamknięte podczas oczekiwania na odświeżenie.")
+            return True
         if _is_refresh_dialog_open(app, win):
             saw_dialog_once = True
             stable_until = None
@@ -200,7 +240,9 @@ def _try_auto_refresh_with_pywinauto(timeout_seconds: int) -> None:
         started = False
         for attempt in range(1, 4):
             try:
-                _focus_window(win)
+                if not _focus_window(win, force_focus=True):  # Tutaj potrzebujemy fokusu do wysłania skrótów
+                    print(f"[PowerBI Desktop] Okno zostało zamknięte podczas próby {attempt}/3 - przerywam.")
+                    break
                 send_keys("{VK_MENU}", pause=0.05)
                 time.sleep(0.3)
                 send_keys("h", pause=0.05)
@@ -224,90 +266,52 @@ def _try_auto_refresh_with_pywinauto(timeout_seconds: int) -> None:
         # Po odświeżeniu: zapis i zamknięcie (opcjonalnie)
         if PBI_DESKTOP_SAVE_AND_CLOSE:
             try:
-                from pywinauto.keyboard import send_keys  # type: ignore
-                _focus_window(win)
-                if PBI_DESKTOP_SAVE_DELAY_SEC:
-                    time.sleep(max(0, int(PBI_DESKTOP_SAVE_DELAY_SEC)))
-                # Ctrl+S – zapisz
-                send_keys("^s", pause=0.05)
-                time.sleep(max(0.8, int(PBI_DESKTOP_POST_SAVE_DELAY_SEC)))
-
-                # Spróbuj łagodnie zamknąć okno kilkoma metodami
-                closed = False
-                try:
-                    _focus_window(win)
-                    win.wrapper_object().close()
-                    time.sleep(1.0)
-                    closed = not win.exists(timeout=1)
-                    if closed:
-                        print("[PowerBI Desktop] Zamknięto przez UIA close().")
-                        return
-                except Exception:
-                    pass
-
-                if not closed:
-                    try:
-                        _focus_window(win)
-                        send_keys("%{F4}", pause=0.05)  # Alt+F4
-                        time.sleep(1.0)
-                        closed = not win.exists(timeout=1)
-                        if closed:
-                            print("[PowerBI Desktop] Zamknięto przez Alt+F4.")
-                            return
-                    except Exception:
-                        pass
-
-                if not closed:
-                    try:
-                        _focus_window(win)
-                        # Otwórz menu systemowe i wybierz Zamknij (w PL zwykle 'Z', w EN 'C')
-                        send_keys("%{SPACE}", pause=0.05)
-                        time.sleep(0.3)
-                        send_keys("z", pause=0.05)
-                        time.sleep(1.0)
-                        closed = not win.exists(timeout=1)
-                        if closed:
-                            print("[PowerBI Desktop] Zamknięto przez Alt+Spacja, Z (Zamknij).")
-                            return
-                    except Exception:
-                        pass
-
-                if not closed:
-                    try:
-                        _focus_window(win)
-                        send_keys("%{SPACE}", pause=0.05)
-                        time.sleep(0.3)
-                        send_keys("c", pause=0.05)
-                        time.sleep(1.0)
-                        closed = not win.exists(timeout=1)
-                        if closed:
-                            print("[PowerBI Desktop] Zamknięto przez Alt+Space, C (Close).")
-                            return
-                    except Exception:
-                        pass
-
-                # 5) Ostatecznie spróbuj kliknąć przycisk "Zamknij/Close" na pasku tytułu
-                if not closed:
-                    try:
-                        btn = None
-                        try:
-                            btn = win.child_window(title_re=r".*(Zamknij|Close).*", control_type="Button")
-                            if btn and btn.exists():
-                                btn.wrapper_object().click_input()
-                                time.sleep(1.0)
-                                closed = not win.exists(timeout=1)
-                        except Exception:
-                            pass
-                        if closed:
-                            print("[PowerBI Desktop] Zamknięto przez kliknięcie przycisku Zamknij.")
-                            return
-                    except Exception:
-                        pass
-
-                if not closed:
-                    print("[PowerBI Desktop] Nie udało się domknąć okna standardowymi metodami.")
+                # Sprawdź czy okno nadal istnieje przed próbą zamknięcia
+                if not win.exists(timeout=1):
+                    print("[PowerBI Desktop] Okno już zostało zamknięte - pomijam zapis i zamknięcie.")
+                    return
+                
+                print("[PowerBI Desktop] Rozpoczynam zamykanie: Alt+F4 → czekaj 3s → Enter")
+                
+                # Metoda: Alt+F4, czekaj 3 sekundy, naciśnij Enter
+                
+                # Krok 1: Ustaw fokus i wyślij Alt+F4
+                if not _focus_window(win, force_focus=True):
+                    print("[PowerBI Desktop] Okno zostało zamknięte przed Alt+F4.")
+                    return
+                
+                if not _send_keys_to_window(win, "%{F4}"):
+                    print("[PowerBI Desktop] Nie udało się wysłać Alt+F4")
+                    return
+                print("[PowerBI Desktop] Wysłano Alt+F4")
+                
+                # Krok 2: Czekaj 3 sekundy
+                print("[PowerBI Desktop] Czekam 3 sekundy...")
+                time.sleep(3.0)
+                
+                # Krok 3: Ponownie ustaw fokus i wyślij Enter
+                if not win.exists(timeout=1):
+                    print("[PowerBI Desktop] Okno zostało zamknięte podczas oczekiwania.")
+                    return
+                    
+                if not _focus_window(win, force_focus=True):
+                    print("[PowerBI Desktop] Okno zostało zamknięte przed Enter.")
+                    return
+                
+                if not _send_keys_to_window(win, "{ENTER}"):
+                    print("[PowerBI Desktop] Nie udało się wysłać Enter")
+                    return
+                print("[PowerBI Desktop] Wysłano Enter")
+                
+                # Sprawdź czy okno zostało zamknięte
+                time.sleep(1.0)
+                if not win.exists(timeout=2):
+                    print("[PowerBI Desktop] ✅ Okno zostało pomyślnie zamknięte.")
+                else:
+                    print("[PowerBI Desktop] ⚠️ Okno nadal istnieje - może wymagać dodatkowej interakcji.")
+                    
             except Exception as e:
-                print(f"[PowerBI Desktop] Nie udało się wykonać zapisu/zamknięcia: {e}")
+                print(f"[PowerBI Desktop] Błąd podczas zamykania: {e}")
     except Exception as e:
         print(f"[PowerBI Desktop] Auto-refresh nie powiódł się: {e}")
         traceback.print_exc()
