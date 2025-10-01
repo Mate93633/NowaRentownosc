@@ -831,13 +831,16 @@ def calculate_miejsce_zjazdu(df):
 def calculate_dni_prop_poprz_rozl(df):
     """Oblicza kolumnę DNI PROP. POPRZ. ROZŁ. (wektorowo; logika 1:1)."""
     print("Obliczanie kolumny DNI PROP. POPRZ. ROZŁ....")
+    import numpy as np
     poj = df['POJAZD'].astype(str)
     at = pd.to_datetime(df['POCZATEK'], errors='coerce')
     au = pd.to_datetime(df['KONIEC'], errors='coerce')
     cutoff = pd.Timestamp('2022-01-01')
     au_next = pd.to_datetime(df['KONIEC'].shift(-1).where(poj.shift(-1).eq(poj)), errors='coerce')
     au_next2 = pd.to_datetime(df['KONIEC'].shift(-2).where(poj.shift(-2).eq(poj)), errors='coerce')
-
+    oskar = df['OSKAR'].astype(str)
+    poprzoskar = oskar.shift(-1).eq('OSKAR')
+    currentoskar = oskar.eq('OSKAR')
     at_frac = (at.dt.hour/24) + (at.dt.minute/1440) + (at.dt.second/86400)
     base_fallback = (1 - at_frac)
     au_next_frac = (au_next.dt.hour/24) + (au_next.dt.minute/1440) + (au_next.dt.second/86400)
@@ -862,7 +865,8 @@ def calculate_dni_prop_poprz_rozl(df):
     # Fallbacky
     out = out.where(~old_mask, other=base_fallback)
     out = out.where(~no_next, other=base_fallback)
-    df['DNI PROP. POPRZ. ROZŁ.'] = out
+    df['DNI PROP. POPRZ. ROZŁ.'] = np.where(currentoskar,0,
+                                        np.where(poprzoskar & (out > 0), 1, out))
     print(f"Dodano kolumnę DNI PROP. POPRZ. ROZŁ. z {len(df)} rekordami")
     return df
 
@@ -1682,19 +1686,22 @@ def calculate_czas_oczekiwania(df):
     print("Obliczanie kolumny Czas oczekiwania...")
     poj = df['POJAZD'].astype(str)
     przep = df['Przepinka nowa'].astype(str)
-    podj = pd.to_datetime(df['Podjęcie'], errors='coerce')
+    przep_next = df['Przepinka nowa'].shift(+1).astype(str)
+    same_next = poj.shift(+1).eq(poj)
 
-    # Indeks następnego wiersza tego samego pojazdu
-    same_next = poj.shift(-1).eq(poj)
-    end_next = df['Dostarczenie rzeczywiste'].shift(-1)
-    end_next = end_next.where(pd.notna(end_next), df['Dostarczenie'].shift(-1))
-    end_next = pd.to_datetime(end_next, errors='coerce')
-    przep_next = df['Przepinka nowa'].shift(-1).astype(str)
+    # Koniec bieżącego zlecenia
+    end = df['Dostarczenie rzeczywiste'].where(pd.notna(df['Dostarczenie rzeczywiste']), df['Dostarczenie'])
+    end = pd.to_datetime(end , errors='coerce')
 
-    cond = (poj != "") & (przep != 'przepinka') & same_next & (przep_next != 'przepinka') & podj.notna() & end_next.notna()
-    roznica = (podj - end_next).dt.total_seconds() / 86400.0
+    # Podjęcie kolejnego zlecenia
+    podj_next = df['Podjęcie rzeczywiste'].shift(+1)
+    podj_next = podj_next.where(pd.notna(podj_next), df['Podjęcie'].shift(+1))
+    podj_next = pd.to_datetime(podj_next, errors='coerce')
+
+    cond = (poj != "") & (przep != 'przepinka') & same_next & (przep_next != 'przepinka') & end.notna() & podj_next.notna()
+    roznica = (podj_next - end).dt.total_seconds() / 3600.0
     vals = roznica.where(cond)  # NaN gdy warunek niespełniony
-    vals = vals.mask(vals <= 0, 0)  # dla spełnionych warunków i ujemnych/zerowych -> 0
+    # vals = vals.mask(vals <= 0, 0)  # dla spełnionych warunków i ujemnych/zerowych -> 0
     # Zwracamy wartość liczbową (dni) lub NaN, aby kolumna pozostała liczbowa
     df['Czas oczekiwania'] = pd.to_numeric(vals, errors='coerce')
     print(f"Dodano kolumnę Czas oczekiwania z {len(df)} rekordami")
@@ -2682,6 +2689,9 @@ def calculate_dni_prop_rozl(df):
     import numpy as np
     poj = df['POJAZD'].astype(str)
     au = pd.to_datetime(df['KONIEC'], errors='coerce')
+    oskar = df['OSKAR'].astype(str)
+    nastoskar = oskar.shift(1).eq('OSKAR')
+    currentoskar = oskar.eq('OSKAR')
     # Excel używa: $B(row) = $B(row-1) do wykrycia "NIE najnowsze" oraz OFFSET(AU;1;0) (bez filtrowania po pojeździe)
     prev_same = poj.shift(1).eq(poj)
     prev_at = pd.to_datetime(df['POCZATEK'].shift(1).where(prev_same), errors='coerce')
@@ -2723,7 +2733,9 @@ def calculate_dni_prop_rozl(df):
     out = out.where(~m_else, frac)
 
     out = out.where(valid, 0.0).fillna(0.0)
-    df['DNI PROP. ROZŁ.'] = out
+
+    df['DNI PROP. ROZŁ.'] = np.where(currentoskar, 0, 
+                                   np.where(nastoskar& (out > 0), 1, out))
     print(f"Dodano kolumnę DNI PROP. ROZŁ. z {len(df)} rekordami")
     return df
 

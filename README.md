@@ -49,6 +49,33 @@ python python/rentownosc.py
 # python -m python.rentownosc
 ```
 
+### Integracja z Power BI Desktop (lokalnie)
+
+Po wygenerowaniu plików Excel aplikacja może otworzyć lokalny plik PBIX i – opcjonalnie – spróbować kliknąć "Odśwież" w Power BI Desktop.
+
+1) Dodatkowe pakiety (opcjonalnie do auto-odświeżania):
+```bash
+pip install pywinauto
+```
+
+2) Konfiguracja zmiennych środowiskowych (np. plik `.env`):
+```ini
+PBI_PBIX_PATH=C:\pelna\sciezka\do\raportu.pbix
+# opcjonalnie, jeśli nie wykryje automatycznie:
+PBI_DESKTOP_EXE=C:\Program Files\Microsoft Power BI Desktop\bin\PBIDesktop.exe
+# ile czekać (minuty) na odświeżenie/załadowanie/kliknięcie
+PBI_DESKTOP_TIMEOUT_MIN=15
+# automatyczne kliknięcie „Odśwież” (przez pywinauto): 1=tak, 0=nie
+PBI_DESKTOP_AUTO_REFRESH=1
+```
+
+3) Działanie:
+- Po zapisie plików Excel skrypt otworzy PBIX.
+- Jeśli `PBI_DESKTOP_AUTO_REFRESH=1`, spróbuje odnaleźć przycisk Odśwież/Refresh i kliknąć go.
+- Następnie poczeka zadany czas (`PBI_DESKTOP_TIMEOUT_MIN`).
+
+Uwaga: Układ i etykiety w Power BI Desktop mogą się różnić między wersjami/językami. Jeśli auto-klik nie zadziała, odśwież ręcznie lub dopasuj etykiety w `python/powerbi_desktop.py` (sekcja candidates).
+
 ## Funkcjonalności
 
 - Pobieranie danych transportowych z bazy SQL Server
