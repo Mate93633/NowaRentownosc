@@ -613,8 +613,8 @@ def calculate_myto(df):
     km_base = np.where(pd.notna(km_sl), km_sl, np.where(km_mapa != 0, km_mapa, km_zlec))
 
     # Priorytety wyboru wartości, tylko dla floty własnej
-    out = np.where(is_flota & is_tunel, km_mapa * 0.3,
-          np.where(is_flota & myto_sl_valid, pd.to_numeric(myto_sl, errors='coerce').fillna(0),
+    out = np.where(is_flota & myto_sl_valid, pd.to_numeric(myto_sl, errors='coerce').fillna(0),
+          np.where(is_flota & is_tunel, km_mapa * 0.3,
           np.where(is_flota & eur_valid, myto_eur,
           np.where(is_flota, km_base * 0.27, 0.0))))
 

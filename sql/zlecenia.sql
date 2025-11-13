@@ -1,10 +1,10 @@
 SELECT
-VT.NUMER AS 'Nr pełny'
+CASE WHEN VT.NUMER = '' THEN CAST(VT.NR_ID as varchar) ELSE VT.NUMER END AS 'Nr pełny'
 ,p.HIS_NR_POMOCNICZY AS 'Nr pom. ciągnika'--zastępujemy niepotrzebną kolumnę 'Nr pom. ciągnika'
 ,VT.ZLECENIODAWCA AS 'Zleceniodawca'
 ,VT.PRZEWOZNIK AS 'Przewoźnik adres'
 ,CONVERT(varchar,VT.DT_PODJECIA,20) AS 'Podjęcie'
-,convert(varchar,VT.DT_PODJECIA_RZECZYWISTA,20) AS 'Podjęcie rzeczywiste'
+,convert(varchar,CASE WHEN OA1.OSKAR = 'OSKAR' AND VT.DT_PODJECIA_RZECZYWISTA IS NULL THEN VT.DT_PODJECIA ELSE VT.DT_PODJECIA_RZECZYWISTA END,20) AS 'Podjęcie rzeczywiste'
 ,convert(varchar,VT.DT_DOSTARCZENIA,20) AS 'Dostarczenie'
 ,convert(varchar,VT.DT_DOSTARCZENIA_RZECZYWISTA,20) AS 'Dostarczenie rzeczywiste'
 ,VT.TRASA AS 'Trasa'
@@ -92,6 +92,7 @@ SELECT CONCAT(VT.ZLECENIODAWCA_NIP,VT.KODTRASY) AS 'Unikatowy kod trasy klienta'
 		,CONVERT(varchar,MIN(VT.DT_DOSTARCZENIA_RZECZYWISTA),20) AS 'Dostarczenie'
 		,NUMER
 		FROM [Nawigator].[spedycja].[spe_v_transport] VT
+		WHERE NUMER <> ''
 		GROUP BY NUMER,CONCAT(VT.ZLECENIODAWCA_NIP,VT.KODTRASY)
 		) AS kod on kod.NUMER = VT.NUMER
 LEFT JOIN (

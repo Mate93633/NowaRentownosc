@@ -1,0 +1,14 @@
+# Biblioteki do pracy z danymi
+pandas>=2.0.0
+openpyxl>=3.1.0
+
+# Bazy danych
+pyodbc>=5.0.0
+
+# Windows COM automation (Excel, Power BI)
+pywin32>=306
+pywinauto>=0.6.8
+
+# Opcjonalne: zmienne środowiskowe z pliku .env
+python-dotenv>=1.0.0
+
